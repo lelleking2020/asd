@@ -1,0 +1,14 @@
+{
+  "key.category.amethyst.main": "Amethyst",
+  "key.amethyst.menu": "Open Amethyst menu",
+  "key.amethyst.esp": "Toggle entity ESP",
+  "key.amethyst.block_esp": "Toggle block ESP",
+  "key.amethyst.tracers": "Toggle entity tracers",
+  "key.amethyst.sus": "Toggle sus chunks",
+  "key.amethyst.radar": "Toggle radar",
+  "key.amethyst.freecam": "Toggle freecam",
+  "key.amethyst.freecam_switch": "Freecam: switch camera / player control",
+  "key.amethyst.freecam_faster": "Freecam speed +",
+  "key.amethyst.freecam_slower": "Freecam speed -",
+  "key.amethyst.clear": "Clear sus chunk cache"
+}

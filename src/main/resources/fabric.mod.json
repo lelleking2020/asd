@@ -1,16 +1,22 @@
 {
   "schemaVersion": 1,
-  "id": "basehunter",
+  "id": "amethyst",
   "version": "${version}",
-  "name": "Basehunter",
-  "description": "Client utility for anarchy servers: entity ESP + tracers, suspicious chunk finder with base probability, and freecam. Everything toggleable and rebindable.",
-  "authors": ["you"],
+  "name": "Amethyst",
+  "description": "Anarchy client: entity & block ESP, sus chunk base finder, freecam, and a custom click GUI.",
+  "authors": [
+    "you"
+  ],
   "license": "MIT",
   "environment": "client",
   "entrypoints": {
-    "client": ["com.basehunter.BasehunterClient"]
+    "client": [
+      "com.amethyst.AmethystClient"
+    ]
   },
-  "mixins": ["basehunter.mixins.json"],
+  "mixins": [
+    "amethyst.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=0.18.1",
     "minecraft": "~1.21.11",
