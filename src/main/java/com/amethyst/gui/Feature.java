@@ -14,19 +14,39 @@ import java.util.function.IntSupplier;
 /** One card in the click GUI: a module (with on/off switch) or a settings group (no switch). */
 public final class Feature {
     public enum Category {
-        VISUALS("Visuals", "See more, react faster", "◉"),
-        WORLD("World", "Base hunting tools", "▦"),
-        CAMERA("Camera", "Freecam & view", "✈"),
-        FINDS("Finds", "Areas you've found", "⌖"),
-        HUD("HUD", "On-screen overlays", "▣"),
-        SETTINGS("Settings", "Customize your client", "⚙");
+        // ---- MODULES section ----
+        VISUALS("Visual", "Modules", "◉", true),
+        WORLD("World", "Modules", "▦", true),
+        CAMERA("Camera", "Modules", "✈", true),
+        HUD("HUD", "Modules", "▣", true),
+        // ---- GENERAL section ----
+        FINDS("Base", "Finds", "⌖", false),
+        THEME("Client", "Theme", "◐", false),
+        KEYBINDS("Your", "Keybinds", "⌨", false),
+        SETTINGS("Client", "Settings", "☰", false);
 
-        public final String title, subtitle, icon;
+        public final String italic, bold, icon;
+        public final boolean modules;
 
-        Category(String title, String subtitle, String icon) {
-            this.title = title;
-            this.subtitle = subtitle;
+        Category(String italic, String bold, String icon, boolean modules) {
+            this.italic = italic;
+            this.bold = bold;
             this.icon = icon;
+            this.modules = modules;
+        }
+
+        /** Sidebar label. */
+        public String title() {
+            return switch (this) {
+                case VISUALS -> "Visual";
+                case WORLD -> "World";
+                case CAMERA -> "Camera";
+                case HUD -> "HUD";
+                case FINDS -> "Finds";
+                case THEME -> "Theme";
+                case KEYBINDS -> "Keybinds";
+                case SETTINGS -> "Settings";
+            };
         }
     }
 

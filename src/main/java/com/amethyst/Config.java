@@ -23,6 +23,8 @@ public class Config {
 
     // ---------- Theme ----------
     public int accentColor = 0x9B6BFF;
+    public boolean guiGrid = false;
+    public boolean guiDim = true;
 
     // ---------- Entity ESP ----------
     public boolean espEnabled = false;

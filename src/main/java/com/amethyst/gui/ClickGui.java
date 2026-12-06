@@ -3,7 +3,6 @@ package com.amethyst.gui;
 import com.amethyst.AmethystClient;
 import com.amethyst.Config;
 import com.amethyst.gui.Feature.*;
-import com.amethyst.module.BlockEsp;
 import com.amethyst.module.SusChunks;
 import com.amethyst.util.Render2D;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -23,23 +22,27 @@ import java.util.*;
 import java.util.function.DoubleConsumer;
 
 /**
- * Amethyst click GUI: dark rounded panel, category sidebar with search,
- * module cards with switches, sliders, color swatches and keybind chips.
+ * Amethyst click GUI.
+ * Sidebar (MODULES / GENERAL sections with counts), "Italic Bold" header with module counter,
+ * search box, All/Enabled/Disabled chips, list/grid view, module row cards with chevron + switch.
  */
 public class ClickGui extends Screen {
     // ---- palette ----
-    private static final int BG = 0xF50D0A13;
-    private static final int SIDEBAR = 0xF5120E1A;
-    private static final int CARD = 0xFF16121E;
-    private static final int CARD_HOVER = 0xFF1C1726;
-    private static final int FIELD = 0xFF1C1726;
+    private static final int PANEL = 0xF20B0912;
+    private static final int SIDEBAR = 0xF2080710;
+    private static final int CARD = 0xE0130F1B;
+    private static final int CARD_HOVER = 0xE01A1524;
+    private static final int FIELD = 0xE0120E1A;
     private static final int TEXT = 0xFFEDE8F5;
     private static final int SUB = 0xFF8C8499;
     private static final int DIM = 0xFF5E5768;
     private static final int[] SWATCHES = {0x9B6BFF, 0xD77BFF, 0xFF55FF, 0xFF6BD0, 0xFF3B3B, 0xFFA024,
             0xFFE83B, 0x4CFF6A, 0x3BE8FF, 0x3B8BFF, 0xAAAAAA, 0xFFFFFF};
 
+    private enum Filter { ALL, ENABLED, DISABLED }
+
     private static Feature.Category current = Feature.Category.VISUALS;
+    private static Filter filter = Filter.ALL;
     private static final Set<String> EXPANDED = new HashSet<>();
 
     private final List<Feature> features = Features.build();
@@ -50,8 +53,9 @@ public class ClickGui extends Screen {
     private KeyBinding listening;
 
     // layout
-    private int px, py, pw, ph;
-    private static final int SIDE_W = 134;
+    private int px, py, pw, ph, cx, cw;
+    private static final int SIDE_W = 128;
+    private static final int SEARCH_W = 124;
     private int clipTop, clipBottom;
 
     // click regions rebuilt every frame
@@ -67,15 +71,17 @@ public class ClickGui extends Screen {
 
     @Override
     protected void init() {
-        pw = Math.min(width - 20, 520);
-        ph = Math.min(height - 20, 320);
+        pw = Math.min(width - 20, 540);
+        ph = Math.min(height - 20, 330);
         px = (width - pw) / 2;
         py = (height - ph) / 2;
+        cx = px + SIDE_W + 14;
+        cw = pw - SIDE_W - 28;
         String old = search != null ? search.getText() : "";
-        search = new TextFieldWidget(textRenderer, px + 24, py + 42, SIDE_W - 36, 12, Text.literal("Search"));
+        search = new TextFieldWidget(textRenderer, cx + cw - SEARCH_W + 18, py + 17, SEARCH_W - 24, 12, Text.literal("Search"));
         search.setDrawsBackground(false);
         search.setMaxLength(40);
-        search.setPlaceholder(Text.literal("§8Search features..."));
+        search.setPlaceholder(Text.literal("§8Search modules"));
         search.setEditableColor(TEXT);
         search.setText(old);
         search.setChangedListener(s -> scrollTarget = 0);
@@ -96,49 +102,91 @@ public class ClickGui extends Screen {
         float dt = lastFrame == 0 ? 0.016f : Math.min(0.1f, (now - lastFrame) / 1000f);
         lastFrame = now;
         scroll += (scrollTarget - scroll) * Math.min(1f, dt * 14f);
-        int acc = Config.INSTANCE.accentColor;
+        Config cfg = Config.INSTANCE;
+        int acc = cfg.accentColor;
 
-        ctx.fill(0, 0, width, height, 0x55000000);
+        if (cfg.guiDim) ctx.fill(0, 0, width, height, 0x66000000);
 
-        // ---- panel ----
-        Render2D.roundRect(ctx, px - 1, py - 1, pw + 2, ph + 2, 9, Render2D.withAlpha(acc, 0x45));
-        Render2D.roundRect(ctx, px, py, pw, ph, 8, BG);
-        Render2D.roundRect(ctx, px, py, SIDE_W, ph, 8, SIDEBAR);
-        ctx.fill(px + SIDE_W - 8, py, px + SIDE_W, py + ph, SIDEBAR);
-        ctx.fill(px + SIDE_W, py + 8, px + SIDE_W + 1, py + ph - 8, 0x14FFFFFF);
+        // ---- panel + purple glow ----
+        Render2D.roundRect(ctx, px - 1, py - 1, pw + 2, ph + 2, 9, Render2D.withAlpha(acc, 0x40));
+        Render2D.roundRect(ctx, px, py, pw, ph, 8, PANEL);
+        ctx.fillGradient(px + SIDE_W + 1, py + 8, px + pw - 8, py + ph * 2 / 3, Render2D.withAlpha(acc, 0x26), 0x00000000);
+        ctx.fillGradient(px + SIDE_W + 1, py + ph * 2 / 3, px + pw - 8, py + ph - 8, 0x00000000, Render2D.withAlpha(acc, 0x10));
 
         clipTop = 0;
         clipBottom = height;
-        drawSidebar(ctx, mx, my, acc, dt);
+        drawSidebar(ctx, mx, my, acc);
 
-        // ---- content header ----
-        int cx = px + SIDE_W + 14, cw = pw - SIDE_W - 28;
+        // ---- header ----
         String q = search.getText().trim().toLowerCase();
         boolean searching = !q.isEmpty();
-        ctx.drawTextWithShadow(textRenderer, "§l" + (searching ? "Search" : current.title), cx, py + 13, TEXT);
-        small(ctx, searching ? "Results for \"" + q + "\"" : current.subtitle, cx, py + 25, SUB);
+        String italic = searching ? "Search" : current.italic;
+        String bold = searching ? "Results" : current.bold;
+        ctx.getMatrices().pushMatrix();
+        ctx.getMatrices().translate(cx, py + 11);
+        ctx.getMatrices().scale(1.45f, 1.45f);
+        ctx.drawTextWithShadow(textRenderer, "§o§l" + italic + "§r §l" + bold, 0, 0, TEXT);
+        ctx.getMatrices().popMatrix();
 
-        long enabled = features.stream().filter(f -> f.hasSwitch() && f.isOn.getAsBoolean()).count();
-        String chip = enabled + " active";
-        int chipW = (int) (textRenderer.getWidth(chip) * 0.75f) + 14;
-        Render2D.roundRect(ctx, cx + cw - chipW, py + 13, chipW, 14, 7, Render2D.withAlpha(acc, 0x30));
-        Render2D.circle(ctx, cx + cw - chipW + 6, py + 20, 2, 0xFF000000 | acc);
-        small(ctx, chip, cx + cw - chipW + 10, py + 17, TEXT);
+        List<Feature> shown = new ArrayList<>();
+        for (Feature f : features) {
+            if (searching ? !f.matches(q) : f.category != current) continue;
+            if (filter == Filter.ENABLED && !(f.hasSwitch() && f.isOn.getAsBoolean())) continue;
+            if (filter == Filter.DISABLED && !(f.hasSwitch() && !f.isOn.getAsBoolean())) continue;
+            shown.add(f);
+        }
+        String sub;
+        if (!searching && current == Feature.Category.FINDS) {
+            sub = SusChunks.getAreas().size() + " areas · " + SusChunks.scannedCount() + " chunks scanned";
+        } else {
+            long total = features.stream().filter(f -> searching ? f.matches(q) : f.category == current).count();
+            long on = features.stream().filter(f -> (searching ? f.matches(q) : f.category == current)
+                    && f.hasSwitch() && f.isOn.getAsBoolean()).count();
+            boolean mods = searching || current.modules;
+            sub = total + (mods ? " modules · " + on + " enabled" : (total == 1 ? " group" : " groups"));
+        }
+        small(ctx, sub, cx, py + 27, SUB);
 
-        // ---- content list ----
-        int listTop = py + 38, listBottom = py + ph - 8;
+        // search box (text field widget sits on top of this)
+        int sx = cx + cw - SEARCH_W;
+        Render2D.roundRect(ctx, sx, py + 12, SEARCH_W, 19, 5, FIELD);
+        Render2D.roundRectOutline(ctx, sx, py + 12, SEARCH_W, 19, 5,
+                search.isFocused() ? Render2D.withAlpha(acc, 0xC0) : 0x26FFFFFF);
+        ctx.drawTextWithShadow(textRenderer, "⌕", sx + 7, py + 17, SUB);
+
+        // ---- chips row ----
+        int rowY = py + 40;
+        boolean moduleView = searching || current != Feature.Category.FINDS;
+        if (moduleView) {
+            int chipX = cx;
+            for (Filter fl : Filter.values()) {
+                String label = fl == Filter.ALL ? "All" : fl == Filter.ENABLED ? "Enabled" : "Disabled";
+                chipX = chip(ctx, label, chipX, rowY, filter == fl, mx, my, acc, () -> {
+                    filter = fl;
+                    scrollTarget = 0;
+                }) + 5;
+            }
+            // view switch: list / grid
+            int vx = cx + cw - 36;
+            viewButton(ctx, "☰", vx, rowY, !cfg.guiGrid, acc, () -> cfg.guiGrid = false);
+            viewButton(ctx, "▦", vx + 19, rowY, cfg.guiGrid, acc, () -> cfg.guiGrid = true);
+        }
+
+        // ---- list ----
+        int listTop = moduleView ? py + 60 : py + 42, listBottom = py + ph - 8;
         clipTop = listTop;
         clipBottom = listBottom;
         ctx.enableScissor(px + SIDE_W + 1, listTop, px + pw - 1, listBottom);
         int y = listTop - (int) Math.round(scroll);
-        if (!searching && current == Feature.Category.FINDS) {
+        if (!moduleView) {
             y = drawFinds(ctx, cx, y, cw, mx, my, acc);
+        } else if (shown.isEmpty()) {
+            Render2D.roundRect(ctx, cx, y, cw, 34, 6, CARD);
+            ctx.drawTextWithShadow(textRenderer, "Nothing here", cx + 12, y + 8, TEXT);
+            small(ctx, filter != Filter.ALL ? "Try the \"All\" filter" : "Try another search", cx + 12, y + 20, SUB);
+            y += 40;
         } else {
-            for (Feature f : features) {
-                boolean show = searching ? f.matches(q) : f.category == current;
-                if (!show) continue;
-                y = drawFeature(ctx, f, cx, y, cw, mx, my, acc, dt, searching) + 6;
-            }
+            y = drawCards(ctx, shown, y, mx, my, acc, dt);
         }
         ctx.disableScissor();
 
@@ -153,58 +201,122 @@ public class ClickGui extends Screen {
         }
     }
 
-    // ------------------------------------------------------------------ sidebar
-
-    private void drawSidebar(DrawContext ctx, int mx, int my, int acc, float dt) {
-        Render2D.gem(ctx, px + 20, py + 19, 14, acc);
-        ctx.drawTextWithShadow(textRenderer, "§lAmethyst", px + 32, py + 11, TEXT);
-        small(ctx, "§oAnarchy Edition 2.0", px + 32, py + 22, SUB);
-
-        Render2D.roundRect(ctx, px + 10, py + 37, SIDE_W - 20, 18, 5, FIELD);
-        if (search.isFocused()) Render2D.roundRectOutline(ctx, px + 10, py + 37, SIDE_W - 20, 18, 5, Render2D.withAlpha(acc, 0x90));
-        ctx.drawTextWithShadow(textRenderer, "⌕", px + 15, py + 42, SUB);
-
-        int y = py + 64;
-        boolean searching = !search.getText().trim().isEmpty();
-        for (Feature.Category cat : Feature.Category.values()) {
-            boolean sel = !searching && cat == current;
-            boolean hover = mx >= px + 8 && mx < px + SIDE_W - 8 && my >= y && my < y + 26;
-            if (sel) {
-                Render2D.roundRect(ctx, px + 8, y, SIDE_W - 16, 26, 5, Render2D.withAlpha(acc, 0x2A));
-                Render2D.roundRect(ctx, px + 8, y + 5, 2, 16, 1, 0xFF000000 | acc);
-            } else if (hover) {
-                Render2D.roundRect(ctx, px + 8, y, SIDE_W - 16, 26, 5, 0x10FFFFFF);
-            }
-            ctx.drawTextWithShadow(textRenderer, cat.icon, px + 16, y + 9, sel ? 0xFF000000 | acc : SUB);
-            ctx.drawTextWithShadow(textRenderer, cat.title, px + 30, y + 4, sel ? TEXT : 0xFFB8B0C6);
-            small(ctx, cat.subtitle, px + 30, y + 15, sel ? SUB : DIM);
-            final Feature.Category c = cat;
-            hit(px + 8, y, SIDE_W - 16, 26, () -> {
-                current = c;
-                scrollTarget = scroll = 0;
-                search.setText("");
-            });
-            y += 28;
-        }
-
-        // footer card
-        int fy = py + ph - 36;
-        Render2D.roundRect(ctx, px + 8, fy, SIDE_W - 16, 28, 6, 0xFF17131F);
-        Render2D.circle(ctx, px + 18, fy + 9, 3, 0xFF3BDB6A);
-        ctx.drawTextWithShadow(textRenderer, "§lAmethyst", px + 25, fy + 5, TEXT);
-        ServerInfo server = client != null ? client.getCurrentServerEntry() : null;
-        String where = server != null ? server.address : "Singleplayer";
-        if (textRenderer.getWidth(where) * 0.75f > SIDE_W - 40) where = where.substring(0, Math.min(where.length(), 18)) + "…";
-        small(ctx, "Server: §d" + where, px + 16, fy + 17, SUB);
+    private int chip(DrawContext ctx, String label, int x, int y, boolean sel, int mx, int my, int acc, Runnable run) {
+        int w = (int) (textRenderer.getWidth(label) * 0.75f) + 16;
+        boolean hover = mx >= x && mx < x + w && my >= y && my < y + 14;
+        Render2D.roundRect(ctx, x, y, w, 14, 4, sel ? Render2D.withAlpha(acc, 0x38) : hover ? 0x18FFFFFF : 0x0CFFFFFF);
+        Render2D.roundRectOutline(ctx, x, y, w, 14, 4, sel ? Render2D.withAlpha(acc, 0xB0) : 0x1AFFFFFF);
+        small(ctx, label, x + 8, y + 5, sel ? TEXT : 0xFFB8B0C6);
+        hit(x, y, w, 14, run);
+        return x + w;
     }
 
-    // ------------------------------------------------------------------ feature cards
+    private void viewButton(DrawContext ctx, String icon, int x, int y, boolean sel, int acc, Runnable run) {
+        Render2D.roundRect(ctx, x, y, 17, 14, 4, sel ? Render2D.withAlpha(acc, 0x45) : 0x0CFFFFFF);
+        if (sel) Render2D.roundRectOutline(ctx, x, y, 17, 14, 4, Render2D.withAlpha(acc, 0xB0));
+        ctx.drawTextWithShadow(textRenderer, icon, x + 5, y + 3, sel ? TEXT : SUB);
+        hit(x, y, 17, 14, run);
+    }
 
-    private int drawFeature(DrawContext ctx, Feature f, int x, int y, int w, int mx, int my, int acc, float dt, boolean searching) {
-        boolean exp = EXPANDED.contains(f.name) || (searching && !f.settings.isEmpty() && f.settings.size() <= 6) || !f.hasSwitch();
-        int head = 32;
+    // ------------------------------------------------------------------ sidebar
+
+    private void drawSidebar(DrawContext ctx, int mx, int my, int acc) {
+        Render2D.roundRect(ctx, px, py, SIDE_W, ph, 8, SIDEBAR);
+        ctx.fill(px + SIDE_W - 8, py, px + SIDE_W, py + ph, SIDEBAR);
+        ctx.fill(px + SIDE_W, py, px + SIDE_W + 1, py + ph, 0x16FFFFFF);
+        ctx.fillGradient(px + 1, py + ph / 2, px + SIDE_W, py + ph - 8, 0x00000000, Render2D.withAlpha(acc, 0x14));
+
+        // logo
+        Render2D.gem(ctx, px + 15, py + 15, 11, acc);
+        ctx.drawTextWithShadow(textRenderer, "§lAmethyst §o§lClient", px + 26, py + 9, TEXT);
+        small(ctx, "BETA RELEASE 2.0.0", px + 26, py + 20, DIM);
+
+        boolean searching = !search.getText().trim().isEmpty();
+        int y = py + 40;
+        small(ctx, "MODULES", px + 14, y, DIM);
+        y += 10;
+        for (Feature.Category cat : Feature.Category.values()) {
+            if (!cat.modules) continue;
+            y = sidebarEntry(ctx, cat, y, mx, my, acc, searching);
+        }
+        ctx.fill(px + 14, y + 4, px + SIDE_W - 14, y + 5, 0x14FFFFFF);
+        y += 13;
+        small(ctx, "GENERAL", px + 14, y, DIM);
+        y += 10;
+        for (Feature.Category cat : Feature.Category.values()) {
+            if (cat.modules) continue;
+            y = sidebarEntry(ctx, cat, y, mx, my, acc, searching);
+        }
+
+        // footer: connection
+        int fy = py + ph - 16;
+        ServerInfo server = client != null ? client.getCurrentServerEntry() : null;
+        String where = server != null ? server.address : "Singleplayer";
+        if (where.length() > 20) where = where.substring(0, 19) + "…";
+        Render2D.circle(ctx, px + 16, fy + 3, 2, 0xFF3BDB6A);
+        small(ctx, where, px + 22, fy + 1, SUB);
+    }
+
+    private int sidebarEntry(DrawContext ctx, Feature.Category cat, int y, int mx, int my, int acc, boolean searching) {
+        boolean sel = !searching && cat == current;
+        int x = px + 8, w = SIDE_W - 16, h = 20;
+        boolean hover = mx >= x && mx < x + w && my >= y && my < y + h;
+        if (sel) {
+            Render2D.roundRect(ctx, x, y, w, h, 5, Render2D.withAlpha(acc, 0x30));
+            Render2D.roundRectOutline(ctx, x, y, w, h, 5, Render2D.withAlpha(acc, 0xC0));
+        } else if (hover) {
+            Render2D.roundRect(ctx, x, y, w, h, 5, 0x10FFFFFF);
+        }
+        ctx.drawTextWithShadow(textRenderer, cat.icon, x + 7, y + 6, sel ? TEXT : SUB);
+        ctx.drawTextWithShadow(textRenderer, cat.title(), x + 21, y + 6, sel ? TEXT : 0xFFC4BCD2);
+
+        String count = null;
+        if (cat.modules) count = String.valueOf(features.stream().filter(f -> f.category == cat).count());
+        else if (cat == Feature.Category.FINDS && !SusChunks.getAreas().isEmpty()) count = String.valueOf(SusChunks.getAreas().size());
+        if (count != null) {
+            small(ctx, count, x + w - 7 - (int) (textRenderer.getWidth(count) * 0.75f), y + 7, sel ? SUB : DIM);
+        }
+        hit(x, y, w, h, () -> {
+            current = cat;
+            scrollTarget = scroll = 0;
+            search.setText("");
+        });
+        return y + h + 2;
+    }
+
+    // ------------------------------------------------------------------ module cards
+
+    private boolean isExpanded(Feature f) {
+        return !f.hasSwitch() || EXPANDED.contains(f.name);
+    }
+
+    /** Lays cards out as a list, or a 2-column grid where opened cards take a full row. */
+    private int drawCards(DrawContext ctx, List<Feature> shown, int y, int mx, int my, int acc, float dt) {
+        if (!Config.INSTANCE.guiGrid) {
+            for (Feature f : shown) y = drawFeature(ctx, f, cx, y, cw, mx, my, acc, dt, true) + 5;
+            return y;
+        }
+        int colW = (cw - 6) / 2;
+        int col = 0, rowH = 0;
+        for (Feature f : shown) {
+            if (isExpanded(f) && !f.settings.isEmpty()) {
+                if (col == 1) { y += rowH + 5; col = 0; rowH = 0; }
+                y = drawFeature(ctx, f, cx, y, cw, mx, my, acc, dt, true) + 5;
+                continue;
+            }
+            int bottom = drawFeature(ctx, f, cx + col * (colW + 6), y, colW, mx, my, acc, dt, false);
+            rowH = Math.max(rowH, bottom - y);
+            if (col == 1) { y += rowH + 5; col = 0; rowH = 0; } else col = 1;
+        }
+        if (col == 1) y += rowH + 5;
+        return y;
+    }
+
+    private int drawFeature(DrawContext ctx, Feature f, int x, int y, int w, int mx, int my, int acc, float dt, boolean wide) {
+        boolean exp = isExpanded(f) && !f.settings.isEmpty();
+        int head = 34;
         int body = 0;
-        if (exp && !f.settings.isEmpty()) {
+        if (exp) {
             for (Setting s : f.settings) body += s.height();
             body += 8;
         }
@@ -214,41 +326,51 @@ public class ClickGui extends Screen {
         f.anim += ((on ? 1f : 0f) - f.anim) * Math.min(1f, dt * 14f);
 
         Render2D.roundRect(ctx, x, y, w, total, 6, hover ? CARD_HOVER : CARD);
-        Render2D.roundRectOutline(ctx, x, y, w, total, 6, on ? Render2D.withAlpha(acc, 0x50) : 0x12FFFFFF);
-        if (on) Render2D.roundRect(ctx, x, y + 8, 2, 16, 1, 0xFF000000 | acc);
-
-        ctx.drawTextWithShadow(textRenderer, f.name, x + 10, y + 7, TEXT);
-        small(ctx, f.description, x + 10, y + 19, SUB);
-
-        int right = x + w - 10;
-        if (!f.settings.isEmpty() && f.hasSwitch()) {
-            ctx.drawTextWithShadow(textRenderer, exp ? "▾" : "▸", right - 6, y + 11, SUB);
-            right -= 14;
-        }
+        Render2D.roundRectOutline(ctx, x, y, w, total, 6, on ? Render2D.withAlpha(acc, 0x70) : 0x16FFFFFF);
+        if (on) ctx.fillGradient(x + 1, y + 1, x + w / 2, y + head - 1, Render2D.withAlpha(acc, 0x18), 0x00000000);
         hit(x, y, w, head, () -> {
             if (!f.hasSwitch()) return;
             if (f.settings.isEmpty()) f.toggle.run();
             else if (!EXPANDED.remove(f.name)) EXPANDED.add(f.name);
         });
+
+        // right side: switch, chevron, key chip
+        int right = x + w - 12;
         if (f.hasSwitch()) {
             right -= 22;
-            Render2D.toggle(ctx, right, y + 10, f.anim, acc);
-            hit(right - 2, y + 6, 26, 20, f.toggle);
-            right -= 6;
+            Render2D.toggle(ctx, right, y + 11, f.anim, acc);
+            hit(right - 3, y + 7, 28, 20, f.toggle);
+            right -= 8;
         }
-        if (f.key != null) {
-            right = keyChip(ctx, f.key, right, y + 9, mx, my, acc);
+        if (!f.settings.isEmpty() && f.hasSwitch()) {
+            ctx.drawTextWithShadow(textRenderer, exp ? "▾" : "›", right - 5, y + 13, exp ? 0xFF000000 | acc : TEXT);
+            right -= 14;
+        }
+        if (f.key != null && wide) {
+            right = keyChip(ctx, f.key, right, y + 11, mx, my, acc);
         }
 
-        if (exp && !f.settings.isEmpty()) {
+        // name + description (trimmed so they never run under the controls)
+        int textMax = right - (x + 12) - 4;
+        ctx.drawTextWithShadow(textRenderer, trim("§l" + f.name, textMax), x + 12, y + 8, TEXT);
+        small(ctx, trim(f.description, (int) (textMax / 0.75f)), x + 12, y + 21, SUB);
+
+
+        if (exp) {
             int sy = y + head;
-            ctx.fill(x + 10, sy - 2, x + w - 10, sy - 1, 0x10FFFFFF);
+            ctx.fill(x + 12, sy - 2, x + w - 12, sy - 1, 0x12FFFFFF);
             for (Setting s : f.settings) {
-                drawSetting(ctx, s, x + 12, sy + 2, w - 24, mx, my, acc);
+                drawSetting(ctx, s, x + 14, sy + 2, w - 28, mx, my, acc);
                 sy += s.height();
             }
         }
         return y + total;
+    }
+
+    private String trim(String s, int maxWidth) {
+        if (textRenderer.getWidth(s) <= maxWidth) return s;
+        while (s.length() > 1 && textRenderer.getWidth(s + "…") > maxWidth) s = s.substring(0, s.length() - 1);
+        return s + "…";
     }
 
     /** Draws a keybind chip ending at {@code right}; returns the new right edge. */
@@ -258,10 +380,10 @@ public class ClickGui extends Screen {
         int w = (int) (textRenderer.getWidth(label) * 0.75f) + 10;
         int x = right - w;
         boolean hover = mx >= x && mx < right && my >= y && my < y + 13;
-        Render2D.roundRect(ctx, x, y, w, 13, 4, wait ? Render2D.withAlpha(acc, 0x70) : hover ? 0xFF2A2436 : 0xFF221C2D);
+        Render2D.roundRect(ctx, x, y, w, 13, 4, wait ? Render2D.withAlpha(acc, 0x70) : hover ? 0xFF2A2436 : 0xFF1E1929);
         small(ctx, label, x + 5, y + 4, wait ? TEXT : 0xFFC9C0D8);
         hit(x, y, w, 13, () -> listening = wait ? null : kb);
-        return x - 5;
+        return x - 6;
     }
 
     // ------------------------------------------------------------------ settings

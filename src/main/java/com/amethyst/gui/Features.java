@@ -117,16 +117,26 @@ public final class Features {
                 .add(new Slider("Range", 4, 48, () -> c.radarRangeChunks, v -> c.radarRangeChunks = v, " chunks")));
 
         // ================= SETTINGS =================
-        list.add(new Feature("Theme", "Accent color used everywhere", Feature.Category.SETTINGS, null, null, null)
+        list.add(new Feature("Accent color", "Used for highlights, switches and the logo", Feature.Category.THEME, null, null, null)
                 .add(new Color("Accent", () -> c.accentColor, v -> c.accentColor = v)));
-        list.add(new Feature("Keybinds", "Click a key, then press the new one (Esc = unbind)", Feature.Category.SETTINGS,
+        list.add(new Feature("Layout", "How the module list looks", Feature.Category.THEME, null, null, null)
+                .add(new Bool("Grid view", () -> c.guiGrid, v -> c.guiGrid = v))
+                .add(new Bool("Dim game behind menu", () -> c.guiDim, v -> c.guiDim = v)));
+        list.add(new Feature("Modules", "Click a key, then press the new one (Esc = unbind)", Feature.Category.KEYBINDS,
                 null, null, null)
                 .add(new Key("Open this menu", AmethystClient.MENU))
                 .add(new Key("Entity ESP", AmethystClient.ESP))
+                .add(new Key("Entity tracers", AmethystClient.TRACERS))
                 .add(new Key("Block ESP", AmethystClient.BLOCK_ESP))
                 .add(new Key("Sus Chunks", AmethystClient.SUS))
-                .add(new Key("Freecam", AmethystClient.FREECAM))
                 .add(new Key("Radar", AmethystClient.RADAR)));
+        list.add(new Feature("Freecam", "Flying, switching and speed", Feature.Category.KEYBINDS, null, null, null)
+                .add(new Key("Toggle freecam", AmethystClient.FREECAM))
+                .add(new Key("Switch camera / player", AmethystClient.FREECAM_SWITCH))
+                .add(new Key("Speed +", AmethystClient.FREECAM_FASTER))
+                .add(new Key("Speed -", AmethystClient.FREECAM_SLOWER)));
+        list.add(new Feature("Sus Chunks", "Cache", Feature.Category.KEYBINDS, null, null, null)
+                .add(new Key("Clear sus chunk cache", AmethystClient.CLEAR)));
         list.add(new Feature("Files", "Config, finds log, vanilla controls", Feature.Category.SETTINGS, null, null, null)
                 .add(new Action("Open Amethyst folder", () -> Util.getOperatingSystem().open(Config.DIR.toUri())))
                 .add(new Action("Vanilla key binds", () -> {
