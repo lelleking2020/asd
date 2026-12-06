@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "basehunter",
+  "version": "${version}",
+  "name": "Basehunter",
+  "description": "Client utility for anarchy servers: entity ESP + tracers, suspicious chunk finder with base probability, and freecam. Everything toggleable and rebindable.",
+  "authors": ["you"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.basehunter.BasehunterClient"]
+  },
+  "mixins": ["basehunter.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "~1.21.11",
+    "fabric-api": "*",
+    "java": ">=21"
+  }
+}

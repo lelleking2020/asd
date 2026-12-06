@@ -1,0 +1,13 @@
+{
+  "key.category.basehunter.main": "Basehunter",
+  "key.basehunter.menu": "Open Basehunter settings",
+  "key.basehunter.esp": "Toggle entity ESP",
+  "key.basehunter.tracers": "Toggle entity tracers",
+  "key.basehunter.sus": "Toggle sus chunks",
+  "key.basehunter.radar": "Toggle sus chunk radar",
+  "key.basehunter.freecam": "Toggle freecam",
+  "key.basehunter.freecam_faster": "Freecam speed +",
+  "key.basehunter.freecam_slower": "Freecam speed -",
+  "key.basehunter.clear": "Clear sus chunk cache",
+  "key.basehunter.block_esp": "Toggle block ESP"
+}
