@@ -24,4 +24,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: basehunter-jar
-          path: build/libs/basehunter-*.jar
+          path: build/libs/amethyst-*.jar
