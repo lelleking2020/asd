@@ -13,6 +13,6 @@ public abstract class MinecraftClientMixin {
     /** Forces the vanilla glow outline (drawn through walls) on ESP targets. */
     @Inject(method = "hasOutline", at = @At("HEAD"), cancellable = true)
     private void amethyst$espOutline(Entity entity, CallbackInfoReturnable<Boolean> cir) {
-        if (Esp.shouldHighlight(entity)) cir.setReturnValue(true);
+        if (Esp.shouldGlow(entity)) cir.setReturnValue(true);
     }
 }

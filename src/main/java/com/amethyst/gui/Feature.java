@@ -1,6 +1,5 @@
 package com.amethyst.gui;
 
-import com.amethyst.module.BlockEsp;
 import com.amethyst.module.SusFlag;
 import net.minecraft.client.option.KeyBinding;
 
@@ -85,7 +84,7 @@ public final class Feature {
 
     // ------------------------------------------------------------------ settings
 
-    public sealed interface Setting permits Bool, Slider, Color, Action, Key, Flag, BlockRow {
+    public sealed interface Setting permits Bool, Slider, Color, Action, Key, Flag, Cycle {
         String label();
         int height();
     }
@@ -123,8 +122,7 @@ public final class Feature {
         public int height() { return 26; }
     }
 
-    public record BlockRow(BlockEsp.Target target) implements Setting {
-        public String label() { return target.title; }
+    public record Cycle(String label, String[] options, IntSupplier get, IntConsumer set) implements Setting {
         public int height() { return 18; }
     }
 }

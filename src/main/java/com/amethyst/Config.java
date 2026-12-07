@@ -35,6 +35,10 @@ public class Config {
     public boolean espOther = false;
     public boolean espTracers = true;
     public boolean espLabels = true;
+    public boolean espGlow = true;          // vanilla outline through walls
+    public int espBoxStyle = 2;             // 0 none, 1 full 2D box, 2 corners
+    public boolean espHealthBar = true;
+    public boolean lineGlow = true;         // soft glow under every ESP/tracer line
     public int espMaxDistance = 256;
     public int colorPlayers = 0xFF3B3B;
     public int colorHostiles = 0xFFA024;
@@ -46,15 +50,16 @@ public class Config {
     public boolean blockEspEnabled = false;
     public boolean blockTracers = true;
     public int blockEspRange = 128;
-    public int blockEspMax = 200;
-    public LinkedHashMap<String, BlockTarget> blockTargets = new LinkedHashMap<>();
+    public int blockEspMax = 300;
+    public int blockEspChunksPerTick = 6;
+    /** block id -> how to draw it. Pick blocks in the menu (Visual > Block ESP > Choose blocks). */
+    public LinkedHashMap<String, BlockSel> blockSelection = null;
 
-    public static class BlockTarget {
-        public boolean esp;
-        public boolean tracer;
+    public static class BlockSel {
         public int color;
-        public BlockTarget() {}
-        public BlockTarget(boolean esp, boolean tracer, int color) { this.esp = esp; this.tracer = tracer; this.color = color; }
+        public boolean tracer;
+        public BlockSel() {}
+        public BlockSel(int color, boolean tracer) { this.color = color; this.tracer = tracer; }
     }
 
     // ---------- Sus chunks ----------
@@ -101,6 +106,31 @@ public class Config {
     /** while walking the player, the mouse turns the player (lets you aim/mine) instead of the camera. */
     public boolean freecamPlayerLook = true;
 
+    // ---------- Sus chunks: underground ----------
+    public boolean susSurfaceFlag = true;     // draw underground bases' square on the surface + dig depth
+
+    // ---------- Fullbright / Zoom ----------
+    public boolean fullbright = false;
+    public int zoomFov = 30;
+    public boolean zoomSmooth = true;
+
+    // ---------- Spotify ----------
+    public boolean spotifyEnabled = false;
+    public int spotifyCorner = 1;             // 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right
+    public int spotifyOffsetX = 6;
+    public int spotifyOffsetY = 124;          // sits under the radar by default
+    public int spotifyPollSeconds = 3;
+
+    // ---------- Notifications ----------
+    public boolean notifyEnabled = true;
+    public int notifyCorner = 3;              // same corners as above
+    public int notifySeconds = 3;
+    public boolean notifyModules = true;
+    public boolean notifyFinds = true;
+    public boolean notifyPlayers = true;
+    public boolean notifyPlayersLeave = false;
+    public boolean notifySound = true;
+
     // ---------- HUD ----------
     public boolean hudWatermark = true;
     public boolean hudModuleList = true;
@@ -118,10 +148,9 @@ public class Config {
             AmethystClient.LOGGER.warn("Could not read config, using defaults", e);
         }
         if (INSTANCE.susFlags == null) INSTANCE.susFlags = new LinkedHashMap<>();
-        if (INSTANCE.blockTargets == null) INSTANCE.blockTargets = new LinkedHashMap<>();
+        if (INSTANCE.blockSelection == null) INSTANCE.blockSelection = BlockEsp.defaultSelection();
         if (INSTANCE.susIgnored == null) INSTANCE.susIgnored = new HashSet<>();
         SusFlag.ensureDefaults();
-        BlockEsp.ensureDefaults();
         save();
     }
 

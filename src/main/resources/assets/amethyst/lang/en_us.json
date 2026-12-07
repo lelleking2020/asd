@@ -10,5 +10,8 @@
   "key.amethyst.freecam_switch": "Freecam: switch camera / player control",
   "key.amethyst.freecam_faster": "Freecam speed +",
   "key.amethyst.freecam_slower": "Freecam speed -",
-  "key.amethyst.clear": "Clear sus chunk cache"
+  "key.amethyst.clear": "Clear sus chunk cache",
+  "key.amethyst.zoom": "Zoom (hold)",
+  "key.amethyst.fullbright": "Toggle fullbright",
+  "key.amethyst.spotify": "Toggle Spotify HUD"
 }

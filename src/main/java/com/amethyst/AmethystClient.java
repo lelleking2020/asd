@@ -4,6 +4,9 @@ import com.amethyst.gui.ClickGui;
 import com.amethyst.module.BlockEsp;
 import com.amethyst.module.Esp;
 import com.amethyst.module.Freecam;
+import com.amethyst.module.Notifications;
+import com.amethyst.module.Spotify;
+import com.amethyst.module.Visuals;
 import com.amethyst.module.SusChunks;
 import com.amethyst.util.Projector;
 import com.amethyst.util.Render2D;
@@ -36,7 +39,7 @@ public class AmethystClient implements ClientModInitializer {
 
     // All rebindable in the Amethyst menu (Settings > Keybinds) or vanilla Controls
     public static KeyBinding MENU, ESP, BLOCK_ESP, TRACERS, SUS, RADAR, FREECAM, FREECAM_SWITCH,
-            FREECAM_FASTER, FREECAM_SLOWER, CLEAR;
+            FREECAM_FASTER, FREECAM_SLOWER, CLEAR, ZOOM, FULLBRIGHT, SPOTIFY;
 
     private static final Projector PROJECTOR = new Projector();
 
@@ -56,6 +59,9 @@ public class AmethystClient implements ClientModInitializer {
         FREECAM_FASTER = key("freecam_faster", GLFW.GLFW_KEY_EQUAL);
         FREECAM_SLOWER = key("freecam_slower", GLFW.GLFW_KEY_MINUS);
         CLEAR = key("clear", InputUtil.UNKNOWN_KEY.getCode());
+        ZOOM = key("zoom", GLFW.GLFW_KEY_Z);
+        FULLBRIGHT = key("fullbright", InputUtil.UNKNOWN_KEY.getCode());
+        SPOTIFY = key("spotify", InputUtil.UNKNOWN_KEY.getCode());
 
         ClientTickEvents.START_CLIENT_TICK.register(mc -> Freecam.freezePlayerInput());
         ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
@@ -84,11 +90,13 @@ public class AmethystClient implements ClientModInitializer {
         while (SUS.wasPressed()) { cfg.susEnabled = !cfg.susEnabled; toast(mc, "Sus Chunks", cfg.susEnabled); changed = true; }
         while (RADAR.wasPressed()) { cfg.radarEnabled = !cfg.radarEnabled; toast(mc, "Radar", cfg.radarEnabled); changed = true; }
         while (FREECAM.wasPressed()) { Freecam.toggle(); toast(mc, "Freecam", Freecam.isActive()); }
+        while (FULLBRIGHT.wasPressed()) { cfg.fullbright = !cfg.fullbright; toast(mc, "Fullbright", cfg.fullbright); changed = true; }
+        while (SPOTIFY.wasPressed()) { cfg.spotifyEnabled = !cfg.spotifyEnabled; toast(mc, "Spotify", cfg.spotifyEnabled); changed = true; }
         while (CLEAR.wasPressed()) { SusChunks.clear(); msg(mc, "§fSus chunk cache cleared"); }
         while (FREECAM_SWITCH.wasPressed()) {
             if (Freecam.isActive()) {
                 Freecam.switchControl();
-                msg(mc, "§fFreecam controls: " + (cfg.freecamControlPlayer ? "§dPLAYER §7(walk around)" : "§dCAMERA §7(fly)"));
+                Notifications.push("Freecam", cfg.freecamControlPlayer ? "Controls: player (walk around)" : "Controls: camera (fly)", Notifications.Type.INFO);
             }
         }
         if (Freecam.isActive()) {
@@ -100,10 +108,14 @@ public class AmethystClient implements ClientModInitializer {
         Freecam.tick();
         SusChunks.tick();
         BlockEsp.tick();
+        Visuals.tick(mc);
+        Spotify.tick();
+        Notifications.tick(mc);
     }
 
     private static void toast(MinecraftClient mc, String what, boolean on) {
-        msg(mc, "§f" + what + " " + (on ? "§aON" : "§7OFF"));
+        if (Config.INSTANCE.notifyEnabled) Notifications.module(what, on);
+        else msg(mc, "§f" + what + " " + (on ? "§aON" : "§7OFF"));
     }
 
     private static void msg(MinecraftClient mc, String s) {
@@ -113,6 +125,8 @@ public class AmethystClient implements ClientModInitializer {
     private static void speedMsg(MinecraftClient mc) {
         msg(mc, String.format("§fFreecam speed §d%.2f", Config.INSTANCE.freecamSpeed));
     }
+
+    private static long lastFrame;
 
     // ================================================================== HUD
 
@@ -125,6 +139,11 @@ public class AmethystClient implements ClientModInitializer {
         BlockEsp.renderHud(ctx, PROJECTOR);
         Esp.renderHud(ctx, PROJECTOR, tickDelta);
         drawWatermark(ctx, mc);
+        long now = net.minecraft.util.Util.getMeasuringTimeMs();
+        float dt = lastFrame == 0 ? 0.016f : Math.min(0.1f, (now - lastFrame) / 1000f);
+        lastFrame = now;
+        Spotify.render(ctx, dt);
+        Notifications.render(ctx);
     }
 
     private static void drawWatermark(DrawContext ctx, MinecraftClient mc) {
@@ -149,6 +168,9 @@ public class AmethystClient implements ClientModInitializer {
             if (c.susEnabled) on.add("Sus Chunks §7" + SusChunks.getAreas().size());
             if (Freecam.isActive()) on.add("Freecam §7" + (c.freecamControlPlayer ? "player" : "camera"));
             if (c.susEnabled && c.radarEnabled) on.add("Radar");
+            if (c.fullbright) on.add("Fullbright");
+            if (c.spotifyEnabled) on.add("Spotify");
+            if (Visuals.isZooming()) on.add("Zoom");
             on.sort((a, b) -> mc.textRenderer.getWidth(b) - mc.textRenderer.getWidth(a));
             for (String s : on) {
                 int w = mc.textRenderer.getWidth(s) + 8;

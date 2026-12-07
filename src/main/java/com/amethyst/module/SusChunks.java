@@ -33,6 +33,7 @@ import net.minecraft.util.math.Box;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.Heightmap;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.WorldChunk;
@@ -60,7 +61,7 @@ public final class SusChunks {
     // ================================================================== data
 
     public record Result(int chunkX, int chunkZ, float score, float blockScore, float entityScore,
-                         int avgY, Map<String, Integer> counts, boolean structure, long scannedAt) {
+                         int avgY, int surfaceY, Map<String, Integer> counts, boolean structure, long scannedAt) {
         public float probability() { return prob(score); }
         public long key() { return ChunkPos.toLong(chunkX, chunkZ); }
     }
@@ -69,6 +70,7 @@ public final class SusChunks {
         public int minCX, maxCX, minCZ, maxCZ;
         public float score;
         public int avgY;
+        public int surfaceY = Integer.MIN_VALUE; // MIN_VALUE = no surface (nether roof etc.)
         public long key;            // strongest chunk in the area, used for tracking/ignoring
         public int chunks;
         public boolean structure;
@@ -79,6 +81,9 @@ public final class SusChunks {
         public int percent() { return Math.round(probability() * 100); }
         public double centerX() { return (minCX + maxCX + 1) * 8.0; }
         public double centerZ() { return (minCZ + maxCZ + 1) * 8.0; }
+
+        /** Base sits well below the ground: flag goes on the surface, label says how deep to dig. */
+        public boolean underground() { return surfaceY != Integer.MIN_VALUE && avgY < surfaceY - 6; }
 
         public String reasons(int max) {
             StringBuilder sb = new StringBuilder();
@@ -462,7 +467,9 @@ public final class SusChunks {
         }
 
         int avgY = t.yWeight > 0 ? (int) Math.round(t.ySum / t.yWeight) : 64;
-        RESULTS.put(key, new Result(pos.x, pos.z, score, blockScore, entityScore, avgY,
+        int surface = world.getDimension().hasCeiling() ? Integer.MIN_VALUE
+                : chunk.sampleHeightmap(Heightmap.Type.WORLD_SURFACE, 8, 8);
+        RESULTS.put(key, new Result(pos.x, pos.z, score, blockScore, entityScore, avgY, surface,
                 t.counts, structure, System.currentTimeMillis()));
     }
 
@@ -548,7 +555,7 @@ public final class SusChunks {
                 a.minCZ = Math.min(a.minCZ, r.chunkZ()); a.maxCZ = Math.max(a.maxCZ, r.chunkZ());
                 ySum += r.avgY() * r.score(); yW += r.score();
                 r.counts().forEach((k, v) -> a.counts.merge(k, v, Integer::sum));
-                if (r.score() > best) { best = r.score(); a.key = r.key(); }
+                if (r.score() > best) { best = r.score(); a.key = r.key(); a.surfaceY = r.surfaceY(); }
                 if (!cfg.susMergeAreas) continue;
                 for (int dx = -1; dx <= 1; dx++) {
                     for (int dz = -1; dz <= 1; dz++) {
@@ -611,10 +618,15 @@ public final class SusChunks {
 
             int x = (int) a.centerX(), z = (int) a.centerZ();
             String reasons = a.reasons(3).replace("§7", "");
+            if (a.underground()) reasons = "underground, dig to Y " + a.avgY + ", " + reasons;
             if (cfg.susNotify && mc.player != null) {
                 mc.player.sendMessage(Text.literal("§d◆ Amethyst §f» §dBase " + a.percent() + "% §fat §e"
                         + x + " " + a.avgY + " " + z + " §7(" + reasons + ")"), false);
-                mc.player.playSound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.6f);
+                if (cfg.notifyFinds && cfg.notifyEnabled) {
+                    Notifications.push("Base " + a.percent() + "% found", x + " " + a.avgY + " " + z + " · " + reasons, Notifications.Type.FIND);
+                } else {
+                    mc.player.playSound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.6f);
+                }
             }
             if (cfg.susLogFinds) log(mc, world, a, x, z, reasons);
         }
@@ -663,42 +675,59 @@ public final class SusChunks {
 
     private static void drawArea(DrawContext ctx, Projector proj, Area a) {
         MinecraftClient mc = MinecraftClient.getInstance();
+        Config cfg = Config.INSTANCE;
         double x0 = a.minCX * 16, z0 = a.minCZ * 16, x1 = (a.maxCX + 1) * 16, z1 = (a.maxCZ + 1) * 16;
-        double y = a.avgY + 0.05;
+        boolean under = cfg.susSurfaceFlag && a.underground();
+        double y = (under ? a.surfaceY : a.avgY) + 0.05;   // underground bases: flag on the ground
         float p = a.probability();
         boolean tracked = isTracked(a);
-        int edge = tracked ? 0xFF000000 | Config.INSTANCE.accentColor : colorFor(p, 0xE0);
+        int edge = tracked ? 0xFF000000 | cfg.accentColor : colorFor(p, 0xE0);
         float t = 2.5f;
-        proj.line3d(ctx, x0, y, z0, x1, y, z0, t, edge);
-        proj.line3d(ctx, x1, y, z0, x1, y, z1, t, edge);
-        proj.line3d(ctx, x1, y, z1, x0, y, z1, t, edge);
-        proj.line3d(ctx, x0, y, z1, x0, y, z0, t, edge);
+        square(proj, ctx, x0, z0, x1, z1, y, t, edge);
         int inner = colorFor(p, 0x55);
-        for (double in = 2; in < Math.min(x1 - x0, z1 - z0) / 2 - 1; in += 3) {
-            proj.line3d(ctx, x0 + in, y, z0 + in, x1 - in, y, z0 + in, 2f, inner);
-            proj.line3d(ctx, x1 - in, y, z0 + in, x1 - in, y, z1 - in, 2f, inner);
-            proj.line3d(ctx, x1 - in, y, z1 - in, x0 + in, y, z1 - in, 2f, inner);
-            proj.line3d(ctx, x0 + in, y, z1 - in, x0 + in, y, z0 + in, 2f, inner);
-            if (in > 7) break; // two inner rings is enough
-        }
-        if (Config.INSTANCE.susBeams) {
-            proj.line3d(ctx, a.centerX(), a.avgY, a.centerZ(), a.centerX(), a.avgY + 220, a.centerZ(), 3f, colorFor(p, 0x90));
+        for (double in = 2; in <= 8 && in < Math.min(x1 - x0, z1 - z0) / 2 - 1; in += 3) {
+            square(proj, ctx, x0 + in, z0 + in, x1 - in, z1 - in, y, 2f, inner);
         }
 
-        float[] s = proj.project(a.centerX(), y + 1.5, a.centerZ());
+        double cxw = a.centerX(), czw = a.centerZ();
+        if (under) {
+            // dashed shaft from the flag down to where the stuff is, plus a faint square at that depth
+            for (double yy = y; yy > a.avgY; yy -= 4) {
+                proj.line3d(ctx, cxw, yy, czw, cxw, Math.max(a.avgY, yy - 2), czw, 2f, colorFor(p, 0xB0));
+            }
+            square(proj, ctx, x0 + 4, z0 + 4, x1 - 4, z1 - 4, a.avgY + 0.05, 1.5f, colorFor(p, 0x70));
+        }
+        if (cfg.susBeams) {
+            proj.line3d(ctx, cxw, y, czw, cxw, y + 220, czw, 3f, colorFor(p, 0x90));
+        }
+
+        float[] s = proj.project(cxw, y + 1.5, czw);
         if (s == null) return;
-        int dist = (int) Math.sqrt(sq(a.centerX() - mc.player.getX()) + sq(a.centerZ() - mc.player.getZ()));
+        int dist = (int) Math.sqrt(sq(cxw - mc.player.getX()) + sq(czw - mc.player.getZ()));
         String title = "BASE " + a.percent() + "%  §7" + dist + "m";
-        String sub = Config.INSTANCE.susShowReasons ? a.reasons(3) : "";
+        String depth = under ? "§e↓ dig to Y " + a.avgY + " §7(" + (a.surfaceY - a.avgY) + " blocks down)" : "";
+        String sub = cfg.susShowReasons ? a.reasons(3) : "";
         int w1 = mc.textRenderer.getWidth(title);
         int w2 = sub.isEmpty() ? 0 : mc.textRenderer.getWidth(sub);
-        int w = Math.max(w1, w2) + 10;
-        int h = sub.isEmpty() ? 14 : 24;
+        int w3 = depth.isEmpty() ? 0 : mc.textRenderer.getWidth(depth);
+        int w = Math.max(w1, Math.max(w2, w3)) + 10;
+        int h = 14 + (sub.isEmpty() ? 0 : 10) + (depth.isEmpty() ? 0 : 10);
         int x = (int) s[0] - w / 2, yy = (int) s[1] - h / 2;
         Render2D.roundRect(ctx, x, yy, w, h, 3, 0xD0120E1A);
         Render2D.roundRect(ctx, x, yy, 3, h, 1, edge);
-        ctx.drawTextWithShadow(mc.textRenderer, title, x + 6, yy + 3, colorFor(p, 0xFF));
-        if (!sub.isEmpty()) ctx.drawTextWithShadow(mc.textRenderer, sub, x + 6, yy + 13, 0xFFD8D0E8);
+        int line = yy + 3;
+        ctx.drawTextWithShadow(mc.textRenderer, title, x + 6, line, colorFor(p, 0xFF));
+        line += 10;
+        if (!depth.isEmpty()) { ctx.drawTextWithShadow(mc.textRenderer, depth, x + 6, line, 0xFFFFFFFF); line += 10; }
+        if (!sub.isEmpty()) ctx.drawTextWithShadow(mc.textRenderer, sub, x + 6, line, 0xFFD8D0E8);
+    }
+
+    private static void square(Projector proj, DrawContext ctx, double x0, double z0, double x1, double z1,
+                               double y, float t, int color) {
+        proj.line3d(ctx, x0, y, z0, x1, y, z0, t, color);
+        proj.line3d(ctx, x1, y, z0, x1, y, z1, t, color);
+        proj.line3d(ctx, x1, y, z1, x0, y, z1, t, color);
+        proj.line3d(ctx, x0, y, z1, x0, y, z0, t, color);
     }
 
     private static void drawRadar(DrawContext ctx) {

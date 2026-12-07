@@ -3,7 +3,6 @@ package com.amethyst.gui;
 import com.amethyst.AmethystClient;
 import com.amethyst.Config;
 import com.amethyst.gui.Feature.*;
-import com.amethyst.module.BlockEsp;
 import com.amethyst.module.Freecam;
 import com.amethyst.module.SusChunks;
 import com.amethyst.module.SusFlag;
@@ -21,6 +20,8 @@ public final class Features {
     /** Set when sus flags change, so the GUI can trigger a rescan on close. */
     public static boolean flagsDirty;
 
+    private static final String[] CORNERS = {"Top left", "Top right", "Bottom left", "Bottom right"};
+
     public static List<Feature> build() {
         Config c = Config.INSTANCE;
         List<Feature> list = new ArrayList<>();
@@ -35,6 +36,9 @@ public final class Features {
                 .add(new Bool("Other (boats, carts)", () -> c.espOther, v -> c.espOther = v))
                 .add(new Bool("Tracers", () -> c.espTracers, v -> c.espTracers = v))
                 .add(new Bool("Name + distance", () -> c.espLabels, v -> c.espLabels = v))
+                .add(new Bool("Glow outline (through walls)", () -> c.espGlow, v -> c.espGlow = v))
+                .add(new Cycle("Box", new String[]{"None", "Full box", "Corners"}, () -> c.espBoxStyle, v -> c.espBoxStyle = v))
+                .add(new Bool("Health bar", () -> c.espHealthBar, v -> c.espHealthBar = v))
                 .add(new Slider("Range", 16, 1024, () -> c.espMaxDistance, v -> c.espMaxDistance = v, "m"))
                 .add(new Color("Players color", () -> c.colorPlayers, v -> c.colorPlayers = v))
                 .add(new Color("Hostiles color", () -> c.colorHostiles, v -> c.colorHostiles = v))
@@ -43,20 +47,21 @@ public final class Features {
                 .add(new Color("Other color", () -> c.colorOther, v -> c.colorOther = v))
                 .add(new Key("Toggle tracers", AmethystClient.TRACERS)));
 
-        Feature blocks = new Feature("Block ESP", "Boxes on storage and valuables", Feature.Category.VISUALS,
+        Feature blocks = new Feature("Block ESP", "Highlight any block in the game", Feature.Category.VISUALS,
                 () -> c.blockEspEnabled, () -> c.blockEspEnabled = !c.blockEspEnabled, AmethystClient.BLOCK_ESP)
+                .add(new Action("Choose blocks...", ClickGui::openPicker))
                 .add(new Bool("Tracers", () -> c.blockTracers, v -> c.blockTracers = v))
                 .add(new Slider("Range", 16, 256, () -> c.blockEspRange, v -> c.blockEspRange = v, "m"))
-                .add(new Slider("Max blocks", 10, 1000, () -> c.blockEspMax, v -> c.blockEspMax = v, ""));
-        for (BlockEsp.Target t : BlockEsp.Target.values()) blocks.add(new BlockRow(t));
-        blocks.add(new Action("Reset block list", () -> {
-            for (BlockEsp.Target t : BlockEsp.Target.values()) {
-                t.cfg().esp = t.defaultEsp;
-                t.cfg().tracer = t.defaultTracer;
-                t.cfg().color = t.defaultColor;
-            }
-        }));
+                .add(new Slider("Max shown", 10, 2000, () -> c.blockEspMax, v -> c.blockEspMax = v, ""))
+                .add(new Slider("Scan speed", 1, 32, () -> c.blockEspChunksPerTick, v -> c.blockEspChunksPerTick = v, " ch/t"));
         list.add(blocks);
+
+        list.add(new Feature("Fullbright", "See in the dark (client-side night vision)", Feature.Category.VISUALS,
+                () -> c.fullbright, () -> c.fullbright = !c.fullbright, AmethystClient.FULLBRIGHT));
+        list.add(new Feature("Zoom", "Hold the key to zoom in", Feature.Category.VISUALS, null, null, null)
+                .add(new Key("Zoom key (hold)", AmethystClient.ZOOM))
+                .add(new Slider("Zoom FOV", 30, 70, () -> c.zoomFov, v -> c.zoomFov = v, ""))
+                .add(new Bool("Smooth camera while zoomed", () -> c.zoomSmooth, v -> c.zoomSmooth = v)));
 
         // ================= WORLD =================
         list.add(new Feature("Sus Chunks", "Finds bases and shows how likely they are", Feature.Category.WORLD,
@@ -65,6 +70,7 @@ public final class Features {
                 .add(new Bool("Beams", () -> c.susBeams, v -> c.susBeams = v))
                 .add(new Bool("Show reasons", () -> c.susShowReasons, v -> c.susShowReasons = v))
                 .add(new Bool("Merge nearby chunks into areas", () -> c.susMergeAreas, v -> c.susMergeAreas = v))
+                .add(new Bool("Underground: flag on surface + dig depth", () -> c.susSurfaceFlag, v -> c.susSurfaceFlag = v))
                 .add(new Slider("Min chance", 5, 99, () -> c.susThresholdPercent, v -> c.susThresholdPercent = v, "%"))
                 .add(new Slider("Sensitivity", 5, 100, () -> c.susSensitivity, v -> c.susSensitivity = v, ""))
                 .add(new Slider("Structure filter keeps", 0, 100, () -> c.susStructureDampen, v -> c.susStructureDampen = v, "%"))
@@ -116,12 +122,31 @@ public final class Features {
                 .add(new Slider("Size", 60, 220, () -> c.radarSize, v -> c.radarSize = v, "px"))
                 .add(new Slider("Range", 4, 48, () -> c.radarRangeChunks, v -> c.radarRangeChunks = v, " chunks")));
 
+        list.add(new Feature("Spotify", "Now playing from the Spotify desktop app", Feature.Category.HUD,
+                () -> c.spotifyEnabled, () -> c.spotifyEnabled = !c.spotifyEnabled, AmethystClient.SPOTIFY)
+                .add(new Cycle("Corner", CORNERS, () -> c.spotifyCorner, v -> c.spotifyCorner = v))
+                .add(new Slider("Offset X", 0, 400, () -> c.spotifyOffsetX, v -> c.spotifyOffsetX = v, "px"))
+                .add(new Slider("Offset Y", 0, 400, () -> c.spotifyOffsetY, v -> c.spotifyOffsetY = v, "px"))
+                .add(new Slider("Refresh every", 1, 10, () -> c.spotifyPollSeconds, v -> c.spotifyPollSeconds = v, "s")));
+        list.add(new Feature("Notifications", "Pop-ups for toggles, finds and players", Feature.Category.HUD,
+                () -> c.notifyEnabled, () -> c.notifyEnabled = !c.notifyEnabled, null)
+                .add(new Cycle("Corner", CORNERS, () -> c.notifyCorner, v -> c.notifyCorner = v))
+                .add(new Slider("Show for", 1, 10, () -> c.notifySeconds, v -> c.notifySeconds = v, "s"))
+                .add(new Bool("Module on/off", () -> c.notifyModules, v -> c.notifyModules = v))
+                .add(new Bool("Base finds", () -> c.notifyFinds, v -> c.notifyFinds = v))
+                .add(new Bool("Player entered render distance", () -> c.notifyPlayers, v -> c.notifyPlayers = v))
+                .add(new Bool("Player left render distance", () -> c.notifyPlayersLeave, v -> c.notifyPlayersLeave = v))
+                .add(new Bool("Sound", () -> c.notifySound, v -> c.notifySound = v))
+                .add(new Action("Send test notification", () -> com.amethyst.module.Notifications.push(
+                        "Amethyst", "Notifications look like this", com.amethyst.module.Notifications.Type.INFO))));
+
         // ================= SETTINGS =================
         list.add(new Feature("Accent color", "Used for highlights, switches and the logo", Feature.Category.THEME, null, null, null)
                 .add(new Color("Accent", () -> c.accentColor, v -> c.accentColor = v)));
         list.add(new Feature("Layout", "How the module list looks", Feature.Category.THEME, null, null, null)
                 .add(new Bool("Grid view", () -> c.guiGrid, v -> c.guiGrid = v))
-                .add(new Bool("Dim game behind menu", () -> c.guiDim, v -> c.guiDim = v)));
+                .add(new Bool("Dim game behind menu", () -> c.guiDim, v -> c.guiDim = v))
+                .add(new Bool("Glow under ESP lines", () -> c.lineGlow, v -> c.lineGlow = v)));
         list.add(new Feature("Modules", "Click a key, then press the new one (Esc = unbind)", Feature.Category.KEYBINDS,
                 null, null, null)
                 .add(new Key("Open this menu", AmethystClient.MENU))
@@ -129,7 +154,10 @@ public final class Features {
                 .add(new Key("Entity tracers", AmethystClient.TRACERS))
                 .add(new Key("Block ESP", AmethystClient.BLOCK_ESP))
                 .add(new Key("Sus Chunks", AmethystClient.SUS))
-                .add(new Key("Radar", AmethystClient.RADAR)));
+                .add(new Key("Radar", AmethystClient.RADAR))
+                .add(new Key("Fullbright", AmethystClient.FULLBRIGHT))
+                .add(new Key("Zoom (hold)", AmethystClient.ZOOM))
+                .add(new Key("Spotify", AmethystClient.SPOTIFY)));
         list.add(new Feature("Freecam", "Flying, switching and speed", Feature.Category.KEYBINDS, null, null, null)
                 .add(new Key("Toggle freecam", AmethystClient.FREECAM))
                 .add(new Key("Switch camera / player", AmethystClient.FREECAM_SWITCH))

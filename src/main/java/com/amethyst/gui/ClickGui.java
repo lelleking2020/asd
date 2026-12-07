@@ -3,7 +3,10 @@ package com.amethyst.gui;
 import com.amethyst.AmethystClient;
 import com.amethyst.Config;
 import com.amethyst.gui.Feature.*;
+import com.amethyst.module.BlockEsp;
 import com.amethyst.module.SusChunks;
+import net.minecraft.block.Block;
+import net.minecraft.item.ItemStack;
 import com.amethyst.util.Render2D;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.gui.Click;
@@ -44,6 +47,17 @@ public class ClickGui extends Screen {
     private static Feature.Category current = Feature.Category.VISUALS;
     private static Filter filter = Filter.ALL;
     private static final Set<String> EXPANDED = new HashSet<>();
+
+    /** Block picker page (opened from Block ESP > Choose blocks). */
+    private static boolean picker;
+    private static boolean resetView;
+    private static final Map<Block, ItemStack> ICONS = new HashMap<>();
+    private Block hoveredBlock;
+
+    public static void openPicker() {
+        picker = true;
+        resetView = true;
+    }
 
     private final List<Feature> features = Features.build();
     private TextFieldWidget search;
@@ -105,6 +119,12 @@ public class ClickGui extends Screen {
         Config cfg = Config.INSTANCE;
         int acc = cfg.accentColor;
 
+        if (resetView) {
+            resetView = false;
+            scroll = scrollTarget = 0;
+            search.setText("");
+        }
+        hoveredBlock = null;
         if (cfg.guiDim) ctx.fill(0, 0, width, height, 0x66000000);
 
         // ---- panel + purple glow ----
@@ -120,8 +140,8 @@ public class ClickGui extends Screen {
         // ---- header ----
         String q = search.getText().trim().toLowerCase();
         boolean searching = !q.isEmpty();
-        String italic = searching ? "Search" : current.italic;
-        String bold = searching ? "Results" : current.bold;
+        String italic = picker ? "Block" : searching ? "Search" : current.italic;
+        String bold = picker ? "Picker" : searching ? "Results" : current.bold;
         ctx.getMatrices().pushMatrix();
         ctx.getMatrices().translate(cx, py + 11);
         ctx.getMatrices().scale(1.45f, 1.45f);
@@ -136,7 +156,9 @@ public class ClickGui extends Screen {
             shown.add(f);
         }
         String sub;
-        if (!searching && current == Feature.Category.FINDS) {
+        if (picker) {
+            sub = cfg.blockSelection.size() + " selected · " + BlockEsp.foundCount() + " found nearby";
+        } else if (!searching && current == Feature.Category.FINDS) {
             sub = SusChunks.getAreas().size() + " areas · " + SusChunks.scannedCount() + " chunks scanned";
         } else {
             long total = features.stream().filter(f -> searching ? f.matches(q) : f.category == current).count();
@@ -156,8 +178,12 @@ public class ClickGui extends Screen {
 
         // ---- chips row ----
         int rowY = py + 40;
-        boolean moduleView = searching || current != Feature.Category.FINDS;
-        if (moduleView) {
+        boolean moduleView = !picker && (searching || current != Feature.Category.FINDS);
+        if (picker) {
+            int bx = pill(ctx, "‹ Back", cx, rowY - 1, mx, my, acc, () -> { picker = false; resetView = true; }) + 5;
+            bx = pill(ctx, "Clear all", bx, rowY - 1, mx, my, acc, () -> { cfg.blockSelection.clear(); BlockEsp.markDirty(); }) + 5;
+            pill(ctx, "Defaults", bx, rowY - 1, mx, my, acc, () -> { cfg.blockSelection = BlockEsp.defaultSelection(); BlockEsp.markDirty(); });
+        } else if (moduleView) {
             int chipX = cx;
             for (Filter fl : Filter.values()) {
                 String label = fl == Filter.ALL ? "All" : fl == Filter.ENABLED ? "Enabled" : "Disabled";
@@ -173,12 +199,14 @@ public class ClickGui extends Screen {
         }
 
         // ---- list ----
-        int listTop = moduleView ? py + 60 : py + 42, listBottom = py + ph - 8;
+        int listTop = (moduleView || picker) ? py + 60 : py + 42, listBottom = py + ph - 8;
         clipTop = listTop;
         clipBottom = listBottom;
         ctx.enableScissor(px + SIDE_W + 1, listTop, px + pw - 1, listBottom);
         int y = listTop - (int) Math.round(scroll);
-        if (!moduleView) {
+        if (picker) {
+            y = drawPicker(ctx, cx, y, cw, mx, my, acc, q);
+        } else if (!moduleView) {
             y = drawFinds(ctx, cx, y, cw, mx, my, acc);
         } else if (shown.isEmpty()) {
             Render2D.roundRect(ctx, cx, y, cw, 34, 6, CARD);
@@ -189,6 +217,7 @@ public class ClickGui extends Screen {
             y = drawCards(ctx, shown, y, mx, my, acc, dt);
         }
         ctx.disableScissor();
+        if (hoveredBlock != null) ctx.drawTooltip(textRenderer, hoveredBlock.getName(), mx, my);
 
         int content = y + (int) Math.round(scroll) - listTop;
         maxScroll = Math.max(0, content - (listBottom - listTop));
@@ -277,6 +306,7 @@ public class ClickGui extends Screen {
             small(ctx, count, x + w - 7 - (int) (textRenderer.getWidth(count) * 0.75f), y + 7, sel ? SUB : DIM);
         }
         hit(x, y, w, h, () -> {
+            picker = false;
             current = cat;
             scrollTarget = scroll = 0;
             search.setText("");
@@ -457,19 +487,15 @@ public class ClickGui extends Screen {
                     Features.flagsDirty = true;
                 });
             }
-            case BlockRow br -> {
-                Config.BlockTarget t = br.target().cfg();
-                Render2D.roundRect(ctx, x, y + 3, 10, 10, 3, 0xFF000000 | t.color);
-                hit(x, y + 3, 10, 10, () -> t.color = nextSwatch(t.color));
-                ctx.drawTextWithShadow(textRenderer, br.target().title, x + 16, y + 4, 0xFFCFC8DA);
-                int bx = x + w - 22;
-                Render2D.toggle(ctx, bx, y + 2, t.tracer ? 1f : 0f, acc);
-                hit(bx - 2, y, 26, 16, () -> t.tracer = !t.tracer);
-                small(ctx, "Tracer", bx - 30, y + 5, SUB);
-                bx -= 66;
-                Render2D.toggle(ctx, bx, y + 2, t.esp ? 1f : 0f, acc);
-                hit(bx - 2, y, 26, 16, () -> t.esp = !t.esp);
-                small(ctx, "Box", bx - 18, y + 5, SUB);
+            case Cycle cy -> {
+                ctx.drawTextWithShadow(textRenderer, cy.label(), x, y + 4, 0xFFCFC8DA);
+                String val = cy.options()[Math.floorMod(cy.get().getAsInt(), cy.options().length)];
+                int bw = textRenderer.getWidth(val) + 22;
+                int bx = x + w - bw;
+                boolean hover = mx >= bx && mx < bx + bw && my >= y + 1 && my < y + 16 && my >= clipTop && my < clipBottom;
+                Render2D.roundRect(ctx, bx, y + 1, bw, 15, 4, hover ? Render2D.withAlpha(acc, 0x60) : 0xFF221C2D);
+                ctx.drawTextWithShadow(textRenderer, "‹ " + val + " ›", bx + 4, y + 5, TEXT);
+                hit(bx, y + 1, bw, 15, () -> cy.set().accept((cy.get().getAsInt() + 1) % cy.options().length));
             }
         }
     }
@@ -478,6 +504,85 @@ public class ClickGui extends Screen {
         int cur = rgb & 0xFFFFFF;
         for (int i = 0; i < SWATCHES.length; i++) if (SWATCHES[i] == cur) return SWATCHES[(i + 1) % SWATCHES.length];
         return SWATCHES[0];
+    }
+
+    // ------------------------------------------------------------------ block picker
+
+    private ItemStack icon(Block b) {
+        return ICONS.computeIfAbsent(b, k -> new ItemStack(k.asItem()));
+    }
+
+    private void drawBlockIcon(DrawContext ctx, Block b, int x, int y, int acc) {
+        ItemStack st = icon(b);
+        if (!st.isEmpty()) {
+            ctx.drawItem(st, x, y);
+        } else {
+            // blocks without an item (portals, fire, water...): letter tile
+            Render2D.roundRect(ctx, x + 1, y + 1, 14, 14, 3, Render2D.withAlpha(acc, 0x60));
+            String l = b.getName().getString().substring(0, 1).toUpperCase();
+            ctx.drawTextWithShadow(textRenderer, l, x + 8 - textRenderer.getWidth(l) / 2, y + 4, TEXT);
+        }
+    }
+
+    private int drawPicker(DrawContext ctx, int x, int y, int w, int mx, int my, int acc, String q) {
+        Config cfg = Config.INSTANCE;
+
+        // ---- selected blocks ----
+        small(ctx, "SELECTED  §8(" + cfg.blockSelection.size() + ")", x, y + 2, DIM);
+        y += 12;
+        if (cfg.blockSelection.isEmpty()) {
+            small(ctx, "Nothing selected yet: click blocks below to add them.", x, y + 2, SUB);
+            y += 14;
+        }
+        for (String id : new ArrayList<>(cfg.blockSelection.keySet())) {
+            Config.BlockSel sel = cfg.blockSelection.get(id);
+            Block b = BlockEsp.block(id);
+            if (y + 22 >= clipTop && y <= clipBottom) {
+                Render2D.roundRect(ctx, x, y, w, 21, 5, CARD);
+                drawBlockIcon(ctx, b, x + 3, y + 2, acc);
+                ctx.drawTextWithShadow(textRenderer, trim(b.getName().getString(), w - 190), x + 24, y + 7, TEXT);
+
+                int r = x + w - 6;
+                r = pillRight(ctx, "✕", r, y + 3, mx, my, acc, () -> { cfg.blockSelection.remove(id); BlockEsp.markDirty(); }) - 8;
+                r -= 22;
+                Render2D.toggle(ctx, r, y + 5, sel.tracer ? 1f : 0f, acc);
+                hit(r - 2, y + 2, 26, 17, () -> sel.tracer = !sel.tracer);
+                small(ctx, "Tracer", r - 28, y + 8, SUB);
+                r -= 44;
+                int sw = r - 12;
+                Render2D.roundRect(ctx, sw - 1, y + 4, 14, 14, 4, 0xFFFFFFFF);
+                Render2D.roundRect(ctx, sw, y + 5, 12, 12, 3, 0xFF000000 | sel.color);
+                hit(sw, y + 5, 12, 12, () -> sel.color = nextSwatch(sel.color));
+                small(ctx, "Color", sw - 24, y + 8, SUB);
+            }
+            y += 23;
+        }
+
+        // ---- all blocks grid ----
+        List<Block> list = new ArrayList<>();
+        for (Block b : BlockEsp.allBlocks()) {
+            if (q.isEmpty() || b.getName().getString().toLowerCase().contains(q) || BlockEsp.id(b).contains(q)) list.add(b);
+        }
+        y += 6;
+        small(ctx, "ALL BLOCKS  §8(" + list.size() + (q.isEmpty() ? "" : " matching") + ")   §7click to add / remove", x, y + 2, DIM);
+        y += 12;
+        int cell = 20, gap = 2;
+        int cols = Math.max(1, (w + gap) / (cell + gap));
+        for (int i = 0; i < list.size(); i++) {
+            int cxp = x + (i % cols) * (cell + gap);
+            int cyp = y + (i / cols) * (cell + gap);
+            if (cyp + cell < clipTop || cyp > clipBottom) continue;
+            Block b = list.get(i);
+            boolean sel = BlockEsp.isSelected(b);
+            boolean hover = mx >= cxp && mx < cxp + cell && my >= cyp && my < cyp + cell && my >= clipTop && my < clipBottom;
+            Render2D.roundRect(ctx, cxp, cyp, cell, cell, 4, sel ? Render2D.withAlpha(acc, 0x55) : hover ? 0xFF241E30 : CARD);
+            if (sel) Render2D.roundRectOutline(ctx, cxp, cyp, cell, cell, 4, 0xFF000000 | acc);
+            drawBlockIcon(ctx, b, cxp + 2, cyp + 2, acc);
+            if (hover) hoveredBlock = b;
+            hit(cxp, cyp, cell, cell, () -> BlockEsp.toggle(b));
+        }
+        int rows = (list.size() + cols - 1) / cols;
+        return y + rows * (cell + gap) + 4;
     }
 
     // ------------------------------------------------------------------ finds page
@@ -527,7 +632,8 @@ public class ClickGui extends Screen {
             int bxw = (int) a.centerX(), bzw = (int) a.centerZ();
             int dist = (int) Math.sqrt((bxw - pxp) * (bxw - pxp) + (bzw - pzp) * (bzw - pzp));
             ctx.drawTextWithShadow(textRenderer, "Area #" + i + "  §8·  §7" + a.chunks + (a.chunks == 1 ? " chunk" : " chunks"), tx, y + 6, TEXT);
-            small(ctx, "X " + bxw + "   Y " + a.avgY + "   Z " + bzw + "   §8·   §7" + dist + "m away", tx, y + 18, 0xFFC9C0D8);
+            String depth = a.underground() ? "   §8·   §e↓ underground, dig to Y " + a.avgY : "";
+            small(ctx, "X " + bxw + "   Y " + a.avgY + "   Z " + bzw + "   §8·   §7" + dist + "m away" + depth, tx, y + 18, 0xFFC9C0D8);
             small(ctx, a.reasons(4), tx, y + 29, SUB);
 
             int r = x + w - 8;

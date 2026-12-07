@@ -19,6 +19,8 @@ You can also build locally with `./gradlew build` (Java 21). The jar ends up in 
 | U | Freecam |
 | N | Freecam: switch between flying the camera and walking your player |
 | `=` / `-` | Freecam speed |
+| Z (hold) | Zoom |
+| (unbound) | Fullbright, Spotify HUD, tracers, radar, clear cache |
 
 In the menu, click a key chip and press a new key to rebind it. Esc unbinds it, and a mouse button also works.
 
@@ -31,6 +33,28 @@ In the menu, click a key chip and press a new key to rebind it. Esc unbinds it, 
 - **Settings:** accent color, keybinds, open the config folder
 - Search box: searches every module and setting
 
+## Block ESP: any block
+Go to **Visual → Block ESP → Choose blocks...**. It opens a picker with every block in the game:
+- The search box at the top right filters by name or id (e.g. `shulker`, `ancient_debris`).
+- Click a tile to add or remove that block. Tiles show the block's icon, and you can hover for its name.
+- The **Selected** list sets the color and tracer for each block. ✕ removes it.
+- **Defaults** restores shulkers, ender chests, spawners, beacons, chests and barrels.
+
+Loaded chunks are rescanned continuously, so placed or broken blocks update within a few seconds.
+
+## Visuals
+- **Entity ESP:** glow outline, 2D box or corner box, health bar, labels with distance and HP, tracers
+- **Fullbright:** client-side night vision that never touches real potion effects
+- **Zoom:** hold Z, with adjustable FOV and smooth camera
+- **Theme → Layout → Glow under ESP lines:** a soft glow behind every line
+
+## HUD
+- **Spotify:** shows what's playing in the Spotify desktop app, with no login.
+  - Windows reads the Spotify window title and shows an animated equalizer.
+  - macOS and Linux (playerctl) also show a progress bar.
+  - Corner and offset are adjustable.
+- **Notifications:** animated pop-ups when a module is turned on or off, a base is found, or a player enters (or leaves) your render distance. Corner, duration and sound are adjustable.
+
 ## Sus Chunks: how it works
 1. Each scanned chunk gets a score from the enabled flags:
    - **Placed blocks:** storage, shulkers/ender chests, utility, beds, redstone, build blocks, signs/banners, valuables, portals, lights, ice roads (packed/blue ice in the Nether or End)
@@ -41,6 +65,7 @@ In the menu, click a key chip and press a new key to rebind it. Esc unbinds it, 
 3. Neighboring suspicious chunks are **merged into one area**, since bases usually span several chunks.
    Area chance = `1 − e^(−total score / sensitivity)`.
 4. Every area at or above *Min chance* gets a red square, a beam, and a label (`BASE 87% · 340m` plus its reasons).
+   **Underground bases:** the square sits on the ground surface. A dashed shaft runs down to the stuff, and the label says **↓ dig to Y 40 (24 blocks down)**. The Finds page shows the same depth.
 5. When an area reaches *Notify at*, you get a chat message with coordinates and a sound, and it's appended to `config/amethyst/finds.txt`.
 
 Entity evidence only exists within entity tracking range, so each chunk remembers it and fades it slowly instead of dropping it when you walk away.

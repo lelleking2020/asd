@@ -85,6 +85,10 @@ public final class Projector {
         if (a[2] <= NEAR) a = clip(b, a);
         else if (b[2] <= NEAR) b = clip(a, b);
         float[] sa = camToScreen(a), sb = camToScreen(b);
+        if (com.amethyst.Config.INSTANCE.lineGlow) {
+            int alpha = (argb >>> 24) / 4;
+            line2d(ctx, sa[0], sa[1], sb[0], sb[1], thickness + 3f, (alpha << 24) | (argb & 0xFFFFFF));
+        }
         line2d(ctx, sa[0], sa[1], sb[0], sb[1], thickness, argb);
     }
 
